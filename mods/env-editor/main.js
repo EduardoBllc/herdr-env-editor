@@ -1,20 +1,15 @@
 // Formulário do .env: um campo por variável do .env.example. Abre como diálogo (mod.open env-editor), a
 // partir da pasta do terminal em foco. Com props.part "button", é o botão que um layout encaixa numa
-// barra para abrir o diálogo. O que vira campo e o que é gravado está em env.js.
+// barra para abrir o diálogo. O que vira campo e o que é gravado está em env.js,
+// a busca dos arquivos em busca.js e o encaixe do botão no layout em barra.js.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, run, closeOverlay, checking } from "herdr";
+import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, run, closeOverlay, checking, shared, setShared, appHome } from "herdr";
 import { montar, aplicar, pares, erroDe } from "./env.js";
+import { PROCURAR } from "./busca.js";
+import { comBotao, semBotao, temBotao } from "./barra.js";
 
-// A pasta real, a raiz do repo (ou a própria pasta) e os arquivos .env* até 3 níveis dela. Na home
-// não desce: o macOS pediria permissão para Documentos, Mesa etc.
-const PROCURAR = `cd "$1" || exit 1
-pwd -P
-raiz=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
-echo "$raiz"
-niveis=3; [ "$raiz" = "$HOME" ] && niveis=1
-find "$raiz" -mindepth 1 -maxdepth $niveis \\( -type d \\( -name '.*' -o -name node_modules -o -name venv -o -name dist \\) -prune \\) -o \\( ! -type d -name '*.env*' -print \\) 2>/dev/null
-exit 0`;
+const NOMES = "env-editor.names"; // os nomes extras de example, guardados pelo Herdr
 
 const TECLAS = { tab: "env_proximo", "shift-tab": "env_anterior", "cmd-s": "env_salvar", "ctrl-s": "env_salvar", escape: "env_fechar" };
 
@@ -33,6 +28,9 @@ export default class Env extends View {
     this.mudouNoDisco = false;
     this.confirmando = false; // Esc uma vez, com mudanças por salvar
     this.gravando = false;
+    this.nomes = null; // o campo dos nomes extras; com ele, a tela é a das configurações
+    this.layout = null; // o layout à mostra, lido do disco
+    this.erroAjustes = null;
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     if (props()?.part === "button") return;
@@ -51,21 +49,30 @@ export default class Env extends View {
     cx.spawn((cx) => this.procurar(cx));
   }
 
-  close() { this.soltar(); }
+  close() {
+    this.soltar();
+    this.nomes?.release();
+  }
 
   soltar() {
     for (const s of this.estados.values()) s.release();
     this.estados = new Map();
   }
 
+  outros() {
+    const nomes = shared(NOMES);
+    return Array.isArray(nomes) ? nomes : [];
+  }
+
   async procurar(cx) {
     try {
-      const r = await exec("sh", ["-c", PROCURAR, "sh", this.pasta], { on: this.maquina });
+      const outros = this.outros();
+      const r = await exec("sh", ["-c", PROCURAR, "sh", this.pasta, ...outros], { on: this.maquina });
       const [aqui, raiz, ...achados] = r.stdout.split("\n").filter(Boolean);
       if (r.code !== 0 || !raiz) throw new Error(r.stderr.trim() || `Couldn't open ${this.pasta}`);
       this.raiz = raiz;
-      this.lista = pares(achados, aqui);
-      if (this.lista.length === 1) await this.abrir(this.lista[0], cx);
+      this.lista = pares(achados, aqui, outros);
+      if (!this.par && this.lista.length === 1) await this.abrir(this.lista[0], cx);
     } catch (e) {
       this.lista = [];
       this.erro = String(e.message ?? e);
@@ -76,8 +83,8 @@ export default class Env extends View {
   // Lê o par do disco e monta os campos. `digitado` são as mudanças a manter ({ NOME: valor }).
   async abrir(par, cx, digitado = {}) {
     try {
-      const [exemplo, env] = await Promise.all([par.exemplo, par.env].map((c) => readTextFile(c, { on: this.maquina })));
-      if (exemplo == null) throw new Error(`${this.curto(par.exemplo)} is gone.`);
+      const [exemplo, env] = await Promise.all([par.exemplo, par.env].map((c) => c && readTextFile(c, { on: this.maquina })));
+      if ((par.exemplo ? exemplo : env) == null) throw new Error(`${this.curto(par.exemplo ?? par.env)} is gone.`);
       Object.assign(this, { par, exemplo, env, ...montar(exemplo, env), erro: null, salvo: "", mudouNoDisco: false, confirmando: false });
     } catch (e) {
       this.erro = String(e.message ?? e);
@@ -112,6 +119,7 @@ export default class Env extends View {
   }
 
   andar(passo, cx) {
+    if (this.nomes) return;
     const nomes = [...this.estados.keys()];
     if (!nomes.length) return;
     const i = nomes.indexOf(this.foco);
@@ -120,6 +128,7 @@ export default class Env extends View {
   }
 
   salvar(cx) {
+    if (this.nomes) return this.salvarNomes(cx);
     if (!this.par || this.maquina || this.gravando) return;
     const mudancas = this.mudancas();
     if (this.env != null && !Object.keys(mudancas).length) return;
@@ -167,9 +176,80 @@ export default class Env extends View {
     this.handle.focus();
   }
 
+  // As configurações ficam por cima do formulário, que continua como estava.
+  abrirAjustes(cx) {
+    this.nomes = InputState.new({ value: this.outros().join(", "), placeholder: "env.example, .env.tpl" });
+    this.nomes.on("submit", (_e, cx) => this.salvarNomes(cx));
+    this.nomes.on("change", (_e, cx) => { this.erroAjustes = null; cx.notify(); });
+    this.nomes.focus();
+    cx.spawn(async (cx) => { await this.lerLayout().catch((e) => { this.erroAjustes = String(e.message ?? e); }); cx.notify(); });
+    cx.notify();
+  }
+
+  fecharAjustes(cx) {
+    this.nomes.release();
+    Object.assign(this, { nomes: null, layout: null, erroAjustes: null });
+    (this.estados.values().next().value ?? this.handle).focus();
+    cx.notify();
+  }
+
+  salvarNomes(cx) {
+    const nomes = [...new Set(this.nomes.value().split(/[\s,]+/).filter(Boolean))];
+    const ruim = nomes.find((n) => /[/\\*?[\]]/.test(n));
+    if (ruim) {
+      this.erroAjustes = `${ruim}: use a file name, without folders or wildcards.`;
+      return cx.notify();
+    }
+    setShared(NOMES, nomes);
+    this.fecharAjustes(cx);
+    if (!this.par) Object.assign(this, { lista: null, cursor: 0, erro: null });
+    cx.spawn((cx) => this.procurar(cx));
+  }
+
+  async lerLayout() {
+    const nome = shared("layout") ?? "main";
+    const caminho = `${appHome()}/layouts/${nome}.json`;
+    const [texto, instalados] = await Promise.all([caminho, `${appHome()}/installed.json`].map((c) => readTextFile(c)));
+    if (texto == null) throw new Error(`Couldn't read the layout ${nome}.`);
+    const arvore = JSON.parse(texto);
+    this.layout = { nome, caminho, texto, arvore, tem: temBotao(arvore), cabe: comBotao(arvore) != null,
+      doHerdr: `layout:${nome}` in JSON.parse(instalados ?? "{}") };
+  }
+
+  // O Herdr restaura os layouts dele ao iniciar: neles, o botão vai numa cópia.
+  async duplicarLayout(cx) {
+    const { nome } = this.layout;
+    run("layout.clone", { name: nome });
+    for (let i = 0; i < 40; i++) {
+      await this.lerLayout().catch(() => {});
+      if (this.layout.nome !== nome) return;
+      await new Promise((pronto) => cx.timer.after(150, pronto));
+    }
+    throw new Error(`Herdr didn't duplicate the layout ${nome}.`);
+  }
+
+  async mudarBarra(cx) {
+    if (this.gravando) return;
+    this.gravando = true;
+    this.erroAjustes = null;
+    cx.notify();
+    try {
+      await this.lerLayout();
+      const tirar = this.layout.tem;
+      if (!tirar && this.layout.doHerdr) await this.duplicarLayout(cx);
+      const { caminho, texto, arvore } = this.layout;
+      await writeTextFile(caminho, `${JSON.stringify((tirar ? semBotao : comBotao)(arvore), null, 2)}\n`, texto);
+      await this.lerLayout();
+    } catch (e) {
+      this.erroAjustes = String(e.message ?? e);
+    }
+    this.gravando = false;
+    cx.notify();
+  }
+
   // As teclas da lista de arquivos.
   tecla(e, cx) {
-    if (this.par || !this.lista?.length) return;
+    if (this.nomes || this.par || !this.lista?.length) return;
     if (e.key === "down") this.cursor = Math.min(this.lista.length - 1, this.cursor + 1);
     else if (e.key === "up") this.cursor = Math.max(0, this.cursor - 1);
     else if (e.key === "enter") cx.spawn((cx) => this.abrir(this.lista[this.cursor], cx));
@@ -187,10 +267,10 @@ export default class Env extends View {
       .on_action("env_proximo", (_e, cx) => this.andar(1, cx))
       .on_action("env_anterior", (_e, cx) => this.andar(-1, cx))
       .on_action("env_salvar", (_e, cx) => this.salvar(cx))
-      .on_action("env_fechar", (_e, cx) => this.sair(() => this.fechar(), cx))
+      .on_action("env_fechar", (_e, cx) => (this.nomes ? this.fecharAjustes(cx) : this.sair(() => this.fechar(), cx)))
       .child(this.cabecalho(t))
-      .child(this.par ? this.formulario(t) : this.escolha(t))
-      .when(Boolean(this.par), (el) => el.child(this.rodape(t)));
+      .child(this.nomes ? this.configuracoes(t) : this.par ? this.formulario(t) : this.escolha(t))
+      .when(Boolean(this.par && !this.nomes), (el) => el.child(this.rodape(t)));
   }
 
   botaoDaBarra(t) {
@@ -202,6 +282,12 @@ export default class Env extends View {
         .child(svg("mods/env-editor/abrir.svg").size(14)).child(".env"));
   }
 
+  botao(t, id, dito, principal, acao) {
+    return h_flex().id(id).h(32).px(14).flex_none().items_center().rounded(8).border_1().cursor_pointer()
+      .border_color(principal ? t.solid : t.input).bg(principal ? t.solid : t.raised).text_color(principal ? t.solid_foreground : t.foreground)
+      .text_size(12.5).font_medium().hover((s) => s.opacity(0.88)).on_click((_e, cx) => acao(cx)).child(dito);
+  }
+
   icone(t, id, nome, dica, acao) {
     return div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(dica).on_click((_e, cx) => acao(cx))
@@ -209,36 +295,63 @@ export default class Env extends View {
   }
 
   cabecalho(t) {
-    const p = this.par;
-    const detalhe = !p ? this.raiz ?? this.pasta
-      : `${this.env == null ? "Doesn't exist yet: Create makes it from" : "Fields from"} ${this.curto(p.exemplo)}`
+    const p = !this.nomes && this.par;
+    const detalhe = this.nomes ? "For every project" : !p ? this.raiz ?? this.pasta
+      : (!p.exemplo ? "No example file: the fields are its own variables"
+        : `${this.env == null ? "Doesn't exist yet: Create makes it from" : "Fields from"} ${this.curto(p.exemplo)}`)
         + (this.maquina ? ` · on ${this.maquina}, read only` : "");
     return h_flex().w_full().px(16).py(11).gap(10).items_center().flex_none().border_b(1).border_color(t.border)
+      .when(Boolean(this.nomes), (el) => el.child(this.icone(t, "sair-ajustes", "voltar", "Back (Esc)", (cx) => this.fecharAjustes(cx))))
       .when(Boolean(p && this.lista.length > 1), (el) => el.child(this.icone(t, "voltar", "voltar", "Other files", (cx) => this.sair(() => this.voltar(), cx))))
       .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().text_size(15).font_semibold().truncate().child(p ? this.curto(p.env) : "Edit .env"))
+        .child(div().text_size(15).font_semibold().truncate().child(this.nomes ? "Settings" : p ? this.curto(p.env) : "Edit .env"))
         .child(div().text_size(11.5).text_color(t.dim).truncate().child(detalhe)))
+      .when(!this.nomes, (el) => el.child(this.icone(t, "ajustes", "ajustes", "Settings", (cx) => this.abrirAjustes(cx))))
       .child(this.icone(t, "fechar", "fechar", "Close (Esc)", (cx) => this.sair(() => this.fechar(), cx)));
   }
 
   escolha(t) {
     const aviso = (texto, cor) => div().p(20).text_size(12.5).text_color(cor).child(texto);
     if (this.erro) return aviso(this.erro, t.blocked);
-    if (!this.lista) return aviso("Looking for .env.example…", t.dim);
-    if (!this.lista.length) return aviso(`No .env.example in ${this.raiz}.`, t.dim);
+    if (!this.lista) return aviso("Looking for .env files…", t.dim);
+    if (!this.lista.length) return aviso(`No .env or example file in ${this.raiz}. If yours has another name, add it in the settings.`, t.dim);
+    const repetido = (p) => this.lista.some((o) => o !== p && o.env === p.env);
     return v_flex().id("lista").flex_1().min_h(0).p(8).overflow_y_scrollbar().track_scroll(this.scroll)
       .children(this.lista.map((p, i) => h_flex().id(`par-${i}`).flex_none().h(34).px(10).gap(10).items_center().rounded(7).cursor_pointer()
         .when(i === this.cursor, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { this.cursor = i; cx.spawn((cx) => this.abrir(p, cx)); })
         .child(div().flex_1().min_w(0).truncate().child(this.curto(p.env)))
+        .when(repetido(p), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`from ${this.curto(p.exemplo)}`)))
         .when(!p.existe, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("doesn't exist yet")))));
+  }
+
+  configuracoes(t) {
+    const l = this.layout;
+    const titulo = (dito) => div().text_size(12.5).font_medium().child(dito);
+    const ajuda = (dito) => div().w_full().text_size(11.5).text_color(t.dim).whitespace_normal().child(dito);
+    return v_flex().id("configuracoes").flex_1().min_h(0).px(20).py(16).gap(24).overflow_y_scrollbar()
+      .child(v_flex().gap(6).flex_none()
+        .child(titulo("Other example file names"))
+        .child(h_flex().w_full().gap(8).items_center()
+          .child(Input.new(this.nomes).flex_1().min_w(0).h(32).px(10).rounded(7).border_1().border_color(t.input).bg(t.background).text_size(12.5).text_color(t.foreground))
+          .child(this.botao(t, "salvar-nomes", "Save", true, (cx) => this.salvarNomes(cx))))
+        .child(ajuda("Separate them with commas. These always work: .env.example, .env.sample, .env.template, .env.dist, the same for .env.<name>, example.env, sample.env and template.env.")))
+      .when(Boolean(l), (el) => el.child(v_flex().gap(6).flex_none().items_start()
+        .child(titulo("Button in the tab bar"))
+        .when(l.tem || l.cabe, (el) => el.child(this.botao(t, "barra", l.tem ? "Remove the button" : "Add button to the tab bar", false, (cx) => cx.spawn((cx) => this.mudarBarra(cx)))
+          .opacity(this.gravando ? 0.5 : 1)))
+        .child(ajuda(l.tem ? `The layout ${l.nome} has the button.`
+          : !l.cabe ? `The layout ${l.nome} has no tab bar this mod knows. The README shows how to place the button yourself.`
+          : l.doHerdr ? `${l.nome} is one of Herdr's own layouts, which it restores at every start. This makes a duplicate, switches to it and adds the button there.`
+          : `Changes the layout ${l.nome}.`))))
+      .when(Boolean(this.erroAjustes), (el) => el.child(div().w_full().text_size(12).text_color(t.blocked).whitespace_normal().child(this.erroAjustes)));
   }
 
   formulario(t) {
     return v_flex().id("campos").flex_1().min_h(0).px(20).pb(16).overflow_y_scrollbar().track_scroll(this.scroll)
       .children(this.campos.map((c) => this.linha(c, t)))
       .when(this.extras.length > 0, (el) => el
-        .child(div().flex_none().pt(22).text_size(11.5).font_semibold().text_color(t.dim).child(`Not in ${this.par.exemplo.split("/").at(-1)}`))
+        .child(div().flex_none().pt(22).text_size(11.5).font_semibold().text_color(t.dim).child(`Not in ${this.par.exemplo?.split("/").at(-1)}`))
         .children(this.extras.map((c) => this.linha(c, t))));
   }
 
@@ -280,16 +393,13 @@ export default class Env extends View {
     const [recado, cor] = this.confirmando ? ["You have unsaved changes. Do that again to discard them.", t.blocked]
       : this.erro ? [this.erro, t.blocked]
       : n ? [`${n} ${n === 1 ? "variable" : "variables"} changed`, t.dim] : [this.salvo, t.done];
-    const botao = (id, dito, principal, acao) => h_flex().id(id).h(32).px(14).flex_none().items_center().rounded(8).border_1().cursor_pointer()
-      .border_color(principal ? t.solid : t.input).bg(principal ? t.solid : t.raised).text_color(principal ? t.solid_foreground : t.foreground)
-      .text_size(12.5).font_medium().hover((s) => s.opacity(0.88)).on_click((_e, cx) => acao(cx)).child(dito);
     return h_flex().w_full().px(16).py(11).gap(8).items_center().flex_none().border_t(1).border_color(t.border)
       .child(div().flex_1().min_w(0).text_size(12).text_color(cor).whitespace_normal().child(recado))
-      .when(this.mudouNoDisco, (el) => el.child(botao("recarregar", "Reload", false, (cx) => {
+      .when(this.mudouNoDisco, (el) => el.child(this.botao(t, "recarregar", "Reload", false, (cx) => {
         const digitado = this.mudancas();
         cx.spawn((cx) => this.abrir(this.par, cx, digitado));
       })))
-      .child(botao("cancelar", pendente ? "Cancel" : "Close", false, (cx) => this.sair(() => this.fechar(), cx)))
-      .when(!this.maquina, (el) => el.child(botao("salvar", this.env == null ? "Create" : "Save", true, (cx) => this.salvar(cx)).opacity(pode ? 1 : 0.5)));
+      .child(this.botao(t, "cancelar", pendente ? "Cancel" : "Close", false, (cx) => this.sair(() => this.fechar(), cx)))
+      .when(!this.maquina, (el) => el.child(this.botao(t, "salvar", this.env == null ? "Create" : "Save", true, (cx) => this.salvar(cx)).opacity(pode ? 1 : 0.5)));
   }
 }

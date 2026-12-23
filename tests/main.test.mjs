@@ -32,7 +32,14 @@ const F = (globalThis.falso = {
   kit: { View: class {}, div: el, svg: el },
   base: { v_flex: el, h_flex: el, Input: { new: el }, InputState: { new: (o) => new Campo(o) }, ScrollHandle: { new: () => ({ scroll_to_item() {} }) } },
   herdr: {
-    theme: () => ({}), settings: () => ({}), checking: () => false, props: () => F.props, run: (nome, args) => F.comandos.push([nome, args]),
+    theme: () => ({}), settings: () => ({}), checking: () => false, props: () => F.props,
+    appHome: () => "/h", shared: (k) => F.shared[k] ?? null, setShared: (k, v) => { F.shared[k] = v; },
+    run: (nome, args) => {
+      F.comandos.push([nome, args]);
+      if (nome !== "layout.clone") return;
+      F.disco.set(`/h/layouts/${args.name}-copy.json`, F.disco.get(`/h/layouts/${args.name}.json`));
+      F.shared.layout = `${args.name}-copy`;
+    },
     focused: () => F.foco, spaces: () => F.espacos,
     exec: async (_c, args, o) => { F.exec = { args, on: o?.on ?? null }; return { code: 0, stdout: F.achados, stderr: "" }; },
     readTextFile: async (c) => F.disco.get(c) ?? null,
@@ -52,8 +59,8 @@ registerHooks({
 });
 const { default: Env } = await import("../mods/env-editor/main.js");
 
-async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o1" } } = {}) {
-  Object.assign(F, { props, comandos: [], exec: null, disco: new Map(Object.entries(disco)), fechado: false,
+async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o1" }, shared = {} } = {}) {
+  Object.assign(F, { props, shared, comandos: [], exec: null, disco: new Map(Object.entries(disco)), fechado: false,
     foco: { space: "s1", cwd: aqui }, espacos: [{ id: "s1", folder: "/r", machine: maquina }],
     achados: [aqui, "/r", ...Object.keys(disco)].join("\n") + "\n" });
   const pend = [], ligadas = [];
@@ -73,6 +80,7 @@ async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o
     tecla: async (k) => { const b = ligadas.find((x) => x.keystroke === k); assert.ok(b, `sem ${k}`); v.render(cx).no.on[b.action]({}, cx); await assenta(); },
     digitar: (nome, valor) => { const c = v.estados.get(nome); c.v = valor; c.on_.change?.({}, cx); },
     valor: (nome) => v.estados.get(nome).v,
+    nomes: (texto) => { v.nomes.v = texto; },
     mascarado: (nome) => v.estados.get(nome).mascarado === true,
   };
 }
@@ -194,8 +202,93 @@ test("em outra máquina lê de lá e não oferece salvar", async () => {
   assert.equal(F.disco.get("/r/.env"), UM["/r/.env"]);
 });
 
-test("sem example na pasta, diz onde procurou", async () => {
-  const t = await abrir({ "/r/.env": "A=1\n" });
+test("sem example, edita o próprio .env", async () => {
+  const t = await abrir({ "/r/.env": "A=1\nB=2\n" });
+  t.digitar("A", "3");
+  await t.clicar("salvar");
+  t.digitar("B", "4");
+  await t.clicar("salvar");
+  assert.equal(F.disco.get("/r/.env"), "A=3\nB=4\n");
+  assert.doesNotMatch(t.tela(), /missing|Not in/);
+});
+
+test("com .env e .env.local, a escolha decide qual é gravado", async () => {
+  const t = await abrir({ "/r/.env.example": "A=\n", "/r/.env": "A=1\n", "/r/.env.local": "A=2\n" });
+  await t.clicar("par-1");
+  t.digitar("A", "3");
+  await t.clicar("salvar");
+  assert.equal(F.disco.get("/r/.env.local"), "A=3\n");
+  assert.equal(F.disco.get("/r/.env"), "A=1\n");
+});
+
+test("dois examples do mesmo .env aparecem pelo nome", async () => {
+  const t = await abrir({ "/r/.env.example": "A=\n", "/r/.env.sample": "B=\n" });
+  assert.match(t.tela(), /\.env\.example.*\.env\.sample/);
+});
+
+test("nomes extras das configurações entram na busca e ficam guardados", async () => {
+  const t = await abrir({ "/r/variaveis": "A=1\n" });
+  await t.clicar("ajustes");
+  t.nomes("variaveis, env.tpl");
+  await t.clicar("salvar-nomes");
+  assert.deepEqual(F.exec.args.slice(-2), ["variaveis", "env.tpl"]);
+  assert.equal(t.valor("A"), "1");
+  const outro = await abrir({ "/r/variaveis": "A=1\n" }, { shared: F.shared });
+  assert.equal(outro.valor("A"), "1");
+});
+
+test("nome extra com caminho é recusado", async () => {
+  const t = await abrir({});
+  await t.clicar("ajustes");
+  t.nomes("conf/env.tpl");
+  await t.clicar("salvar-nomes");
+  assert.match(t.tela(), /conf\/env\.tpl/);
+  assert.deepEqual(F.shared, {});
+});
+
+test("abrir as configurações não perde o que foi digitado", async () => {
+  const t = await abrir(UM);
+  t.digitar("A", "y");
+  await t.clicar("ajustes");
+  t.nomes("env.tpl");
+  await t.clicar("salvar-nomes");
+  await t.tecla("escape");
+  assert.ok(!F.fechado);
+  assert.equal(t.valor("A"), "y");
+  await t.clicar("salvar");
+  assert.equal(F.disco.get("/r/.env"), "A=y\nSENHA=s\nEXTRA=e\n");
+});
+
+const LAYOUT = JSON.stringify({ id: "root", type: "column", children: [{ id: "tabs", type: "block", size: { px: 46 }, content: { mod: "sheet-tabs" } }] });
+const noLayout = (nome) => F.disco.get(`/h/layouts/${nome}.json`).includes('"part": "button"');
+
+test("num layout da pessoa, põe e tira o botão no próprio layout", async () => {
+  const t = await abrir({ ...UM, "/h/installed.json": `{"layout:main":{}}`, "/h/layouts/meu.json": LAYOUT }, { shared: { layout: "meu" } });
+  await t.clicar("ajustes");
+  await t.clicar("barra");
+  assert.ok(noLayout("meu"));
+  assert.deepEqual(F.comandos, []);
+  await t.clicar("barra");
+  assert.deepEqual(JSON.parse(F.disco.get("/h/layouts/meu.json")), JSON.parse(LAYOUT));
+});
+
+test("num layout do Herdr, duplica antes e deixa o original como estava", async () => {
+  const t = await abrir({ ...UM, "/h/installed.json": `{"layout:main":{}}`, "/h/layouts/main.json": LAYOUT }, { shared: { layout: "main" } });
+  await t.clicar("ajustes");
+  assert.match(t.tela(), /duplicate/i);
+  await t.clicar("barra");
+  assert.equal(F.disco.get("/h/layouts/main.json"), LAYOUT);
+  assert.ok(noLayout("main-copy"));
+});
+
+test("num layout sem barra de abas, não oferece o botão", async () => {
+  const t = await abrir({ ...UM, "/h/layouts/w.json": `{"id":"root","type":"row","children":[]}` }, { shared: { layout: "w" } });
+  await t.clicar("ajustes");
+  assert.ok(!t.tem("barra"));
+});
+
+test("sem example nem .env, diz onde procurou", async () => {
+  const t = await abrir({});
   assert.match(t.tela(), /\/r/);
 });
 

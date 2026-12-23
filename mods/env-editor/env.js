@@ -6,8 +6,8 @@ const VARIAVEL = /^(\s*(?:export\s+)?)([A-Za-z_][\w.]*)(\s*=)(.*)$/;
 const COMENTADA = /^\s*#\s*((?:export\s+)?)([A-Za-z_]\w*)(=)(.*)$/;
 const FECHADA = { '"': /^"(?:[^"\\]|\\.)*"/, "'": /^'[^']*'/ };
 
-const SEGREDO = /SENHA|PASS|SECRET|SEGREDO|TOKEN|CHAVE|KEY|CREDENCIA|CREDENTIAL|PRIVAD|PRIVATE|HMAC|FERNET/i;
-const NAO_SEGREDO = /PUBLIC|_(TTL|ARQUIVO|FILE|PATH|DIR|URL|HOST|NOME|ALGORITMO|ALGORITHM)$/i;
+const SEGREDO = /SENHA|PASS|SECRET|SEGREDO|TOKEN|CHAVE|KEY|CREDENCIA|CREDENTIAL|PRIVAD|PRIVATE|HMAC|FERNET|CONTRASE|(^|_)(CLAVE|JWT|DSN)(_|$)/i;
+const NAO_SEGREDO = /PUBLIC|_(TTL|ARQUIVO|FILE|PATH|DIR|URL|HOST|NOME|ALGORITMO|ALGORITHM|ISSUER|EXPIRES_IN)$/i;
 const SENHA_NA_URL = /:\/\/[^/\s:@]*:[^/\s@]+@/;
 
 // { valor, sufixo, aberta }: o sufixo é o comentário do fim da linha, com o espaço antes dele.
@@ -75,7 +75,8 @@ function modelo(exemplo) {
 }
 
 /** Os campos do formulário: os do example e, à parte, o que só existe no .env. `valor` é null quando
- *  a variável não está no .env. Sem .env (null), os valores são os do example. */
+ *  a variável não está no .env. Sem .env (null), os valores são os do example; sem example (null),
+ *  os campos são as variáveis do próprio .env. */
 export function montar(exemplo, env) {
   const { vars } = ler(env ?? exemplo);
   const campo = (c) => {
@@ -84,7 +85,7 @@ export function montar(exemplo, env) {
     const segredo = SENHA_NA_URL.test(valor ?? "") || (SEGREDO.test(c.nome) && !NAO_SEGREDO.test(c.nome));
     return { ...c, valor, segredo, multilinha: Boolean(v && v.fim > v.ini) };
   };
-  const campos = modelo(exemplo).map(campo);
+  const campos = modelo(exemplo ?? env).map((c) => campo(exemplo == null && !c.opcional ? { ...c, sugestao: "" } : c));
   const doExemplo = new Set(campos.map((c) => c.nome));
   const extras = [...new Set(vars.filter((v) => !v.comentada && !doExemplo.has(v.nome)).map((v) => v.nome))]
     .map((nome) => campo({ nome, sugestao: "", opcional: false, ajuda: ativaDe(vars, nome).ajuda }));
@@ -109,7 +110,7 @@ function escrever(valor) {
 /** O texto do .env com as mudanças ({ NOME: valor }), mexendo só nas linhas delas. Esvaziar uma
  *  opcional a comenta: vazia, ela seria lida como definida. Sem .env (null), parte do example. */
 export function aplicar(exemplo, env, mudancas) {
-  const doExemplo = modelo(exemplo);
+  const doExemplo = modelo(exemplo ?? env);
   let texto = env ?? exemplo;
   for (const [nome, digitado] of Object.entries(mudancas)) {
     const { linhas, vars } = ler(texto);
@@ -144,13 +145,38 @@ export function aplicar(exemplo, env, mudancas) {
 
 const pasta = (caminho) => caminho.slice(0, caminho.lastIndexOf("/"));
 
-/** Dos caminhos achados, cada example com o seu .env. Os da pasta `aqui` vêm primeiro. */
-export function pares(caminhos, aqui) {
+const nomeDe = (caminho) => caminho.slice(caminho.lastIndexOf("/") + 1);
+const ENV = /\.env(\.[^/.]+)*$/;
+
+// O nome do .env que o arquivo `nome` descreve, ou null se ele não é um example.
+function envDe(nome, outros) {
+  if (/^(example|exemplo|sample|template)\.env$/.test(nome)) return ".env";
+  const base = nome.replace(/\.(example|exemplo|sample|template|dist)$/, "");
+  if (base !== nome && ENV.test(base)) return base;
+  if (!outros.includes(nome)) return null;
+  const semFim = nome.replace(/\.[^.]+$/, "");
+  return semFim !== nome && ENV.test(semFim) ? semFim : ".env";
+}
+
+/** Dos caminhos achados, cada example com o seu .env; `outros` são os nomes de example configurados.
+ *  O .env.example também serve ao .env.local: no lugar do .env se só ele existe, e além dele se há
+ *  os dois. Sem nenhum example, os próprios .env (exemplo null). Os da pasta `aqui` vêm primeiro. */
+export function pares(caminhos, aqui, outros = []) {
   const achados = new Set(caminhos);
-  const ordem = (p) => (pasta(p.exemplo) === aqui ? 0 : p.exemplo.split("/").length);
-  return caminhos
-    .map((exemplo) => ({ exemplo, env: exemplo.replace(/\.(example|exemplo)$/, "") }))
-    .filter((p) => p.env !== p.exemplo && /\.env(\.[^/]+)?$/.test(p.env))
-    .map((p) => ({ ...p, existe: achados.has(p.env) }))
-    .sort((a, b) => ordem(a) - ordem(b) || (a.exemplo < b.exemplo ? -1 : 1));
+  const diretos = [...achados].flatMap((exemplo) => {
+    const env = envDe(nomeDe(exemplo), outros);
+    return env && env !== nomeDe(exemplo) ? [{ exemplo, env: `${pasta(exemplo)}/${env}` }] : [];
+  });
+  const comExample = new Set(diretos.map((p) => p.env));
+  const lista = !diretos.length
+    ? [...achados].filter((c) => ENV.test(nomeDe(c))).map((env) => ({ exemplo: null, env }))
+    : diretos.flatMap((p) => {
+      const local = `${p.env}.local`;
+      if (nomeDe(p.env) !== ".env" || !achados.has(local) || comExample.has(local)) return [p];
+      return achados.has(p.env) ? [p, { ...p, env: local }] : [{ ...p, env: local }];
+    });
+  const ordem = (p) => (pasta(p.env) === aqui ? 0 : p.env.split("/").length);
+  const chave = (p) => `${p.exemplo ?? ""}\n${p.env}`;
+  return lista.map((p) => ({ ...p, existe: achados.has(p.env) }))
+    .sort((a, b) => ordem(a) - ordem(b) || (chave(a) < chave(b) ? -1 : 1));
 }

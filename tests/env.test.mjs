@@ -156,3 +156,46 @@ test("cada example aponta para o seu .env, com os da pasta atual primeiro", () =
     { exemplo: "/r/common.env.example", env: "/r/common.env", existe: false },
   ]);
 });
+
+test("reconhece os nomes comuns de example e o .env de cada um", () => {
+  const de = (nome, outros) => pares([`/r/${nome}`], "/r", outros)[0]?.env ?? null;
+  for (const nome of [".env.example", ".env.exemplo", ".env.sample", ".env.template", ".env.dist", "example.env", "sample.env", "template.env"]) assert.equal(de(nome), "/r/.env", nome);
+  assert.equal(de(".env.local.example"), "/r/.env.local");
+  assert.equal(de("api.env.sample"), "/r/api.env");
+  for (const nome of [".env", ".envrc", "env.js", "env.example", ".env.example.md"]) assert.notEqual(pares([`/r/${nome}`], "/r")[0]?.exemplo, `/r/${nome}`, nome);
+});
+
+test("nome configurado vira example do .env que o nome dele indica", () => {
+  const de = (nome) => pares([`/r/${nome}`], "/r", [nome])[0]?.env;
+  assert.equal(de("env.example"), "/r/.env");
+  assert.equal(de(".env.tpl"), "/r/.env");
+  assert.equal(de(".env.staging.tpl"), "/r/.env.staging");
+  assert.equal(de("variaveis"), "/r/.env");
+});
+
+test(".env.example serve ao .env.local quando só ele existe, e aos dois quando há os dois", () => {
+  const envs = (...nomes) => pares(nomes.map((n) => `/r/${n}`), "/r").map((p) => [p.env.slice(3), p.existe]);
+  assert.deepEqual(envs(".env.example"), [[".env", false]]);
+  assert.deepEqual(envs(".env.example", ".env.local"), [[".env.local", true]]);
+  assert.deepEqual(envs(".env.example", ".env", ".env.local"), [[".env", true], [".env.local", true]]);
+  assert.deepEqual(envs(".env.example", ".env.local", ".env.local.example"), [[".env", false], [".env.local", true]]);
+});
+
+test("sem nenhum example, os próprios .env são oferecidos", () => {
+  assert.deepEqual(pares(["/r/.env", "/r/api/.env.test", "/r/.envrc"], "/r"), [
+    { exemplo: null, env: "/r/.env", existe: true }, { exemplo: null, env: "/r/api/.env.test", existe: true }]);
+  assert.ok(pares(["/r/.env", "/r/api/.env.example"], "/r").every((p) => p.exemplo));
+});
+
+test("sem example, os campos e a gravação partem do próprio .env", () => {
+  const env = "# Porta\nPORTA=1\n# DEBUG=true\n";
+  const { campos, extras } = montar(null, env);
+  assert.deepEqual(campos.map((c) => [c.nome, c.valor, c.sugestao, c.opcional, c.ajuda]), [["PORTA", "1", "", false, "Porta"], ["DEBUG", null, "true", true, ""]]);
+  assert.deepEqual(extras, []);
+  assert.equal(aplicar(null, env, { PORTA: "2", DEBUG: "true" }), "# Porta\nPORTA=2\nDEBUG=true\n");
+});
+
+test("segredos de outros nomes e línguas; o que só parece segredo fica à vista", () => {
+  const nomes = ["JWT", "JWT_SIGNING", "SENTRY_DSN", "CLAVE", "CLAVE_API", "CONTRASENA", "DB_CONTRASENIA", "JWT_TTL", "JWT_EXPIRES_IN", "JWT_ISSUER", "ENCLAVE", "PORTA"];
+  assert.deepEqual(montar(nomes.map((n) => `${n}=`).join("\n"), "").campos.filter((c) => c.segredo).map((c) => c.nome), nomes.slice(0, 7));
+});
