@@ -20,6 +20,16 @@ Then, with a terminal of your project focused, open the command palette and choo
 
 To update, `git pull` and copy it again. A link instead of a copy works only if the clone is inside your home folder: the command palette can't read mods outside it, so **Edit .env** wouldn't show.
 
+## A button in your layout
+
+The mod can also be a **.env** button that opens the dialog. Add this block to a row of your layout (`~/.config/herdr-app/layouts/<name>.json`), such as a tab bar or a status bar:
+
+```json
+{ "id": "env-button", "type": "block", "size": { "px": 78 }, "content": { "mod": "env-editor", "props": { "part": "button" } } }
+```
+
+To put it beside a tab bar that takes a whole row, wrap that block in a `row` of the same height, give the tab bar `"size": { "weight": 1 }` and add the button after it. An update of the layout can overwrite the change.
+
 ## Good to know
 
 - It runs `sh`, `git` and `find` to locate the files, reads the example and the `.env` you open, and writes only that `.env`. It doesn't use the network.

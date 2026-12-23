@@ -14,11 +14,12 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - **Beside an input**: "Use example" when the field is empty and the example has a value, which also shows as the placeholder; an eye button on secrets, which start masked.
 - **"Not in .env.example"**: a heading after the example's fields, then the variables only the `.env` has.
 - **Footer**: at the left how many variables changed, the error, or in `done` how many were just saved; at the right Cancel (Close when there is nothing to save) and Save (Create when the file doesn't exist), half transparent while there is nothing to save. Reload joins them when the file changed on disk.
+- **The button**, only where a layout puts it: a 14px sliders icon and ".env" in 12.5px `muted`, 28px high with 7px corners, `hover` under the pointer.
 
 ## How it behaves
 
 - It shows no agents, so no agent status either.
-- **Opening**: "Edit .env" in the command palette. It searches from the focused terminal's folder: the whole git repo, or that folder outside one, 3 levels deep. With one example it goes straight to the form.
+- **Opening**: "Edit .env" in the command palette, or a click on the button. It searches from the focused terminal's folder: the whole git repo, or that folder outside one, 3 levels deep. With one example it goes straight to the form.
 - **Files**: `X.example` and `X.exemplo` stand for `X`, where `X` ends in `.env` or `.env.<name>`: `.env`, `.env.e2e`, `common.env`.
 - **Values are the raw text after `=`**, quotes included, without the comment at the end of the line.
 - **Saving** rewrites only the changed lines and keeps order, comments, blank lines, `export` and CRLF. For a variable set more than once, the last one counts and changes.
@@ -34,8 +35,9 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 
 ## Built from
 
-- **Mod** `mods/env-editor/`: `mod.json` (`place: "none"`, a dialog overlay with `modal: true`, one palette entry), `main.js` (the dialog), `env.js` (text in, fields or new text out; it touches neither Herdr nor the disk) and four Lucide icons. It has no layout, no `keys.json` and takes no props.
-- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `closeOverlay`, `checking`.
+- **Mod** `mods/env-editor/`: `mod.json` (`place: "none"`, a dialog overlay with `modal: true`, one palette entry), `main.js` (the dialog), `env.js` (text in, fields or new text out; it touches neither Herdr nor the disk) and five Lucide icons. It has no layout and no `keys.json`.
+- **Props**: `props.part` `"button"` draws the button, which runs `mod.open {name: "env-editor"}`; without it, the dialog. The button needs a block about 78px wide.
+- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `run`, `closeOverlay`, `checking`.
 - **Programs**: `sh`, `git` (to find the repo's root; it works without) and `find`. No network.
 - **Reads and writes** outside its folder: it lists files named `*.env*`, reads the chosen example and its `.env`, and writes only that `.env`.
 - **Tests**: `node --test tests/*.test.mjs` (Node 24), with a fake Herdr and an in-memory disk.

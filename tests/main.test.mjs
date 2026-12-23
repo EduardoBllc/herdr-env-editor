@@ -32,7 +32,7 @@ const F = (globalThis.falso = {
   kit: { View: class {}, div: el, svg: el },
   base: { v_flex: el, h_flex: el, Input: { new: el }, InputState: { new: (o) => new Campo(o) }, ScrollHandle: { new: () => ({ scroll_to_item() {} }) } },
   herdr: {
-    theme: () => ({}), settings: () => ({}), checking: () => false, props: () => ({ overlay: "o1" }),
+    theme: () => ({}), settings: () => ({}), checking: () => false, props: () => F.props, run: (nome, args) => F.comandos.push([nome, args]),
     focused: () => F.foco, spaces: () => F.espacos,
     exec: async (_c, args, o) => { F.exec = { args, on: o?.on ?? null }; return { code: 0, stdout: F.achados, stderr: "" }; },
     readTextFile: async (c) => F.disco.get(c) ?? null,
@@ -52,8 +52,8 @@ registerHooks({
 });
 const { default: Env } = await import("../mods/env-editor/main.js");
 
-async function abrir(disco, { aqui = "/r", maquina = null } = {}) {
-  Object.assign(F, { disco: new Map(Object.entries(disco)), fechado: false,
+async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o1" } } = {}) {
+  Object.assign(F, { props, comandos: [], exec: null, disco: new Map(Object.entries(disco)), fechado: false,
     foco: { space: "s1", cwd: aqui }, espacos: [{ id: "s1", folder: "/r", machine: maquina }],
     achados: [aqui, "/r", ...Object.keys(disco)].join("\n") + "\n" });
   const pend = [], ligadas = [];
@@ -197,4 +197,11 @@ test("em outra máquina lê de lá e não oferece salvar", async () => {
 test("sem example na pasta, diz onde procurou", async () => {
   const t = await abrir({ "/r/.env": "A=1\n" });
   assert.match(t.tela(), /\/r/);
+});
+
+test("como botão de barra, só abre o diálogo", async () => {
+  const t = await abrir(UM, { props: { part: "button" } });
+  assert.equal(F.exec, null);
+  await t.clicar("abrir");
+  assert.deepEqual(F.comandos, [["mod.open", { name: "env-editor" }]]);
 });

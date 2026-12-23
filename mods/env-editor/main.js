@@ -1,8 +1,9 @@
 // Formulário do .env: um campo por variável do .env.example. Abre como diálogo (mod.open env-editor), a
-// partir da pasta do terminal em foco. O que vira campo e o que é gravado está em env.js.
+// partir da pasta do terminal em foco. Com props.part "button", é o botão que um layout encaixa numa
+// barra para abrir o diálogo. O que vira campo e o que é gravado está em env.js.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, closeOverlay, checking } from "herdr";
+import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, run, closeOverlay, checking } from "herdr";
 import { montar, aplicar, pares, erroDe } from "./env.js";
 
 // A pasta real, a raiz do repo (ou a própria pasta) e os arquivos .env* até 3 níveis dela. Na home
@@ -34,6 +35,7 @@ export default class Env extends View {
     this.gravando = false;
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
+    if (props()?.part === "button") return;
     const f = focused();
     const espaco = spaces().find((s) => s.id === f?.space);
     this.maquina = espaco?.machine ?? null;
@@ -179,6 +181,7 @@ export default class Env extends View {
 
   render() {
     const t = theme();
+    if (props()?.part === "button") return this.botaoDaBarra(t);
     return v_flex().id("env-editor").key_context("EnvEditor").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(13)
       .track_focus(this.handle).on_key_down((e, cx) => this.tecla(e, cx))
       .on_action("env_proximo", (_e, cx) => this.andar(1, cx))
@@ -188,6 +191,15 @@ export default class Env extends View {
       .child(this.cabecalho(t))
       .child(this.par ? this.formulario(t) : this.escolha(t))
       .when(Boolean(this.par), (el) => el.child(this.rodape(t)));
+  }
+
+  botaoDaBarra(t) {
+    return h_flex().size_full().items_center()
+      .child(h_flex().id("abrir").h(28).px(9).gap(6).flex_none().items_center().rounded(7).cursor_pointer()
+        .text_size(12.5).text_color(t.muted).hover((s) => s.bg(t.hover)).tooltip("Edit .env")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // senão arrasta a janela
+        .on_click(() => run("mod.open", { name: "env-editor" }))
+        .child(svg("mods/env-editor/abrir.svg").size(14)).child(".env"));
   }
 
   icone(t, id, nome, dica, acao) {
