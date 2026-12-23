@@ -26,7 +26,7 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - **`.env.local`** with no example of its own uses the one for `.env`: instead of `.env` when only `.env.local` exists, and as a second choice when both do.
 - **No example anywhere**: the choices are the `.env` files, and the fields are their own variables. Nothing is "missing"; commented-out variables are optional.
 - **The settings open over the form**, which keeps what was typed. Saving the names searches again.
-- **Adding the button** wraps the tab bar's block in a row of the same height, with the button at its right, and writes the layout file. On one of Herdr's own layouts it duplicates the layout first (`layout.clone`, which also switches to it). Removing it puts the block back.
+- **Adding the button** wraps the tab bar's block in a row of the same height and writes the layout file. The button is at the right of the tabs; when `window().buttons` is true it is at their left, since the tab bar draws the window's buttons in the right corner. On one of Herdr's own layouts it duplicates the layout first (`layout.clone`, which also switches to it). Removing it puts the block back.
 - **Values are the raw text after `=`**, quotes included, without the comment at the end of the line.
 - **Saving** rewrites only the changed lines and keeps order, comments, blank lines, `export` and CRLF. For a variable set more than once, the last one counts and changes.
 - **Saving keeps the dialog open.** The fields then show what was written, quotes included, except one you typed in meanwhile, and the next save builds on it.
@@ -43,7 +43,7 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 
 - **Mod** `mods/env-editor/`: `mod.json` (`place: "none"`, a dialog overlay with `modal: true`, one palette entry), `main.js` (the dialog), `env.js` (text in, fields or new text out), `barra.js` (a layout in, the layout with or without the button out), `busca.js` (the search script) and six Lucide icons. Only `main.js` touches Herdr and the disk. It has no layout and no `keys.json`.
 - **Props**: `props.part` `"button"` draws the button, which runs `mod.open {name: "env-editor"}`; without it, the dialog. The button needs a block about 78px wide.
-- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `run`, `closeOverlay`, `checking`, `shared`, `setShared`, `appHome`.
+- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `run`, `closeOverlay`, `checking`, `shared`, `setShared`, `appHome`, `window`.
 - **Programs**: `sh`, `git` (to find the repo's root and its examples; it works without) and `find`. No network.
 - **Reads and writes** outside its folder: it lists files named `*.env*` and the names from the settings, reads the chosen example and its `.env`, and writes that `.env`. The settings also read `installed.json` and the shown layout, and the button writes that layout. The names are kept in the shared value `env-editor.names`.
 - **Tests**: `node --test tests/*.test.mjs` (Node 24), with a fake Herdr and an in-memory disk; the search runs for real in a temporary git repo.

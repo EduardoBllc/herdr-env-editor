@@ -20,6 +20,15 @@ test("tirar o botão devolve o layout de antes", () => {
   assert.deepEqual(semBotao(comBotao(layout(abas(), "row"))), layout(abas(), "row"));
 });
 
+test("à esquerda, o botão vem antes das abas e tirá-lo também devolve o layout", () => {
+  for (const tipo of ["column", "row"]) {
+    const novo = comBotao(layout(abas(), tipo), { aEsquerda: true });
+    const ordem = JSON.stringify(novo);
+    assert.ok(ordem.indexOf('"env-button"') < ordem.indexOf('"sheet-tabs"'), tipo);
+    assert.deepEqual(semBotao(novo), layout(abas(), tipo));
+  }
+});
+
 test("pedir de novo não põe um segundo botão", () => {
   const um = comBotao(layout(abas()));
   assert.deepEqual(comBotao(um), um);

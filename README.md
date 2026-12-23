@@ -39,7 +39,7 @@ A variable that is commented out in the example counts as optional.
 
 ## A button in the tab bar
 
-In the settings, **Add button to the tab bar** puts a **.env** button beside your tabs, and the same place removes it. Herdr restores its own layouts at every start, so if you use one of them the mod first makes a duplicate and switches to it.
+In the settings, **Add button to the tab bar** puts a **.env** button beside your tabs, and the same place removes it. It goes at the right end, or before the first tab on Linux and Windows when Herdr draws the window's own buttons there. Herdr restores its own layouts at every start, so if you use one of them the mod first makes a duplicate and switches to it.
 
 If your layout has no tab bar the mod knows, place this block yourself in any row of `~/.config/herdr-app/layouts/<name>.json`, such as a status bar:
 

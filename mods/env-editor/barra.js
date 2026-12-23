@@ -20,16 +20,18 @@ const encaixe = (altura) => ({
   ],
 });
 
-/** O layout com o botão ao lado das abas, ou null se ele não tem barra de abas. */
-export function comBotao(layout) {
+/** O layout com o botão ao lado das abas, ou null se ele não tem barra de abas. `aEsquerda`: no Linux
+ *  e no Windows a barra de abas desenha os botões da janela na ponta direita, e o canto é deles. */
+export function comBotao(layout, { aEsquerda = false } = {}) {
+  const lado = (barra, botao) => (aEsquerda ? [botao, barra] : [barra, botao]);
   if (temBotao(layout)) return layout;
   let achou = false;
   const novo = trocar(layout, (no, pai) => {
     if (achou || !ehBarra(no)) return undefined;
     achou = true;
-    if (pai.type === "row") return [no, encaixe(46)];
+    if (pai.type === "row") return lado(no, encaixe(46));
     return [{ id: "tabs-row", type: "row", ...(no.size && { size: no.size }), resizable: false,
-      children: [{ ...no, size: { weight: 1 } }, encaixe(no.size?.px ?? ALTURA)] }];
+      children: lado({ ...no, size: { weight: 1 } }, encaixe(no.size?.px ?? ALTURA)) }];
   });
   return achou ? novo : null;
 }
@@ -37,8 +39,8 @@ export function comBotao(layout) {
 /** O layout sem o botão, com a barra de abas de volta ao lugar dela. */
 export function semBotao(layout) {
   return trocar(layout, (no) => {
-    if (no.id === "tabs-row" && no.children?.length === 2 && temBotao(no.children[1])) {
-      const { size, ...barra } = no.children[0];
+    if (no.id === "tabs-row" && no.children?.length === 2 && temBotao(no)) {
+      const { size, ...barra } = no.children.find((c) => !temBotao(c));
       return [no.size ? { ...barra, size: no.size } : barra];
     }
     return ehBotao(no) || (no.id === "env-slot" && temBotao(no)) ? [] : undefined;

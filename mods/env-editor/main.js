@@ -4,7 +4,7 @@
 // a busca dos arquivos em busca.js e o encaixe do botão no layout em barra.js.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, run, closeOverlay, checking, shared, setShared, appHome } from "herdr";
+import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, run, closeOverlay, checking, shared, setShared, appHome, window as janela } from "herdr";
 import { montar, aplicar, pares, erroDe } from "./env.js";
 import { PROCURAR } from "./busca.js";
 import { comBotao, semBotao, temBotao } from "./barra.js";
@@ -238,7 +238,8 @@ export default class Env extends View {
       const tirar = this.layout.tem;
       if (!tirar && this.layout.doHerdr) await this.duplicarLayout(cx);
       const { caminho, texto, arvore } = this.layout;
-      await writeTextFile(caminho, `${JSON.stringify((tirar ? semBotao : comBotao)(arvore), null, 2)}\n`, texto);
+      const nova = tirar ? semBotao(arvore) : comBotao(arvore, { aEsquerda: Boolean(janela()?.buttons) });
+      await writeTextFile(caminho, `${JSON.stringify(nova, null, 2)}\n`, texto);
       await this.lerLayout();
     } catch (e) {
       this.erroAjustes = String(e.message ?? e);

@@ -33,7 +33,7 @@ const F = (globalThis.falso = {
   base: { v_flex: el, h_flex: el, Input: { new: el }, InputState: { new: (o) => new Campo(o) }, ScrollHandle: { new: () => ({ scroll_to_item() {} }) } },
   herdr: {
     theme: () => ({}), settings: () => ({}), checking: () => false, props: () => F.props,
-    appHome: () => "/h", shared: (k) => F.shared[k] ?? null, setShared: (k, v) => { F.shared[k] = v; },
+    window: () => F.janela, appHome: () => "/h", shared: (k) => F.shared[k] ?? null, setShared: (k, v) => { F.shared[k] = v; },
     run: (nome, args) => {
       F.comandos.push([nome, args]);
       if (nome !== "layout.clone") return;
@@ -59,8 +59,8 @@ registerHooks({
 });
 const { default: Env } = await import("../mods/env-editor/main.js");
 
-async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o1" }, shared = {} } = {}) {
-  Object.assign(F, { props, shared, comandos: [], exec: null, disco: new Map(Object.entries(disco)), fechado: false,
+async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o1" }, shared = {}, janela = { buttons: false } } = {}) {
+  Object.assign(F, { props, shared, janela, comandos: [], exec: null, disco: new Map(Object.entries(disco)), fechado: false,
     foco: { space: "s1", cwd: aqui }, espacos: [{ id: "s1", folder: "/r", machine: maquina }],
     achados: [aqui, "/r", ...Object.keys(disco)].join("\n") + "\n" });
   const pend = [], ligadas = [];
@@ -270,6 +270,14 @@ test("num layout da pessoa, põe e tira o botão no próprio layout", async () =
   assert.deepEqual(F.comandos, []);
   await t.clicar("barra");
   assert.deepEqual(JSON.parse(F.disco.get("/h/layouts/meu.json")), JSON.parse(LAYOUT));
+});
+
+test("onde a barra desenha os botões da janela, o botão fica à esquerda das abas", async () => {
+  const t = await abrir({ ...UM, "/h/layouts/meu.json": LAYOUT }, { shared: { layout: "meu" }, janela: { buttons: true } });
+  await t.clicar("ajustes");
+  await t.clicar("barra");
+  const gravado = F.disco.get("/h/layouts/meu.json");
+  assert.ok(gravado.indexOf('"env-button"') < gravado.indexOf('"sheet-tabs"'));
 });
 
 test("num layout do Herdr, duplica antes e deixa o original como estava", async () => {
