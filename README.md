@@ -13,12 +13,12 @@ Edit a project's `.env` as a form, inside the [Herdr](https://herdr.dev) desktop
 
 ```sh
 git clone https://github.com/EduardoBllc/herdr-env-editor.git
-ln -s "$PWD/herdr-env-editor/mods/env-editor" ~/.config/herdr-app/mods/env-editor
+cp -R herdr-env-editor/mods/env-editor ~/.config/herdr-app/mods/
 ```
 
 Then, with a terminal of your project focused, open the command palette and choose **Edit .env**.
 
-Herdr doesn't notice changes inside a linked folder. After a `git pull`, run `touch -h ~/.config/herdr-app/mods/env-editor`.
+To update, `git pull` and copy it again. A link instead of a copy works only if the clone is inside your home folder: the command palette can't read mods outside it, so **Edit .env** wouldn't show.
 
 ## Good to know
 

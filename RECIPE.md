@@ -47,6 +47,7 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - Comments can hold prose that starts like a variable (`# MODE=production, without the file it won't start`). A commented line with unquoted spaces and punctuation after a word is treated as prose.
 - A value that spans several lines shows as a note and can only be edited in the file.
 - `writeTextFile` only writes on this computer.
+- The command palette only reads mods whose real path is inside the home folder. A mod linked from another disk loads, but its palette entry doesn't show, and nothing says why.
 - In the home folder it doesn't look into subfolders, so macOS doesn't ask for access to Documents and the like.
 - Hidden folders, `node_modules`, `venv` and `dist` are skipped.
 - It needs `sh` and `find`, and was only tried on macOS.
