@@ -13,7 +13,7 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - **Marks after a name**, 11px: "optional" in `dim` (commented out in the example), "missing" in `blocked` (required, not in the `.env`), "changed" in `accent`.
 - **Beside an input**: "Use example" when the field is empty and the example has a value, which also shows as the placeholder; an eye button on secrets, which start masked.
 - **"Not in .env.example"**: a heading after the example's fields, then the variables only the `.env` has.
-- **Footer**: at the left how many variables changed, or the error; at the right Cancel and Save (Create when the file doesn't exist), half transparent while there is nothing to save. Reload joins them when the file changed on disk.
+- **Footer**: at the left how many variables changed, the error, or in `done` how many were just saved; at the right Cancel (Close when there is nothing to save) and Save (Create when the file doesn't exist), half transparent while there is nothing to save. Reload joins them when the file changed on disk.
 
 ## How it behaves
 
@@ -22,19 +22,20 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - **Files**: `X.example` and `X.exemplo` stand for `X`, where `X` ends in `.env` or `.env.<name>`: `.env`, `.env.e2e`, `common.env`.
 - **Values are the raw text after `=`**, quotes included, without the comment at the end of the line.
 - **Saving** rewrites only the changed lines and keeps order, comments, blank lines, `export` and CRLF. For a variable set more than once, the last one counts and changes.
+- **Saving keeps the dialog open.** The fields then show what was written, quotes included, except one you typed in meanwhile, and the next save builds on it.
 - **A variable the `.env` doesn't have** goes after the one before it in the example. If the `.env` has it commented out, the same value uncomments that line and another value goes in below it.
 - **Emptying** a required variable leaves `NAME=`. Emptying an optional one comments the line out, since an empty value would still count as set.
 - **Quotes are added** only to a value that would be cut (it has ` #`) or that was pasted with line breaks, which become `\n`. A value whose quotes don't close isn't saved.
 - **No `.env` yet**: the fields start with the example's values, and Create writes the example with your changes.
 - **The file changed on disk** since it was read: nothing is written. Reload reads it again and keeps what you typed.
-- **Secrets** are found by name (password, secret, token, key and their Portuguese words, but not public keys, TTLs, paths or URLs) or by a password inside a URL. The toast after saving says how many variables changed, never a value.
+- **Secrets** are found by name (password, secret, token, key and their Portuguese words, but not public keys, TTLs, paths or URLs) or by a password inside a URL.
 - **Keys**: Tab and Shift-Tab, or Enter, move between fields; Cmd-S or Ctrl-S saves; Esc closes. With unsaved changes, Esc, Cancel, close and back ask to be repeated. In the file list, Up, Down and Enter.
 - **On another machine** (a space over ssh) it reads the files there and doesn't offer to save.
 
 ## Built from
 
 - **Mod** `mods/env-editor/`: `mod.json` (`place: "none"`, a dialog overlay with `modal: true`, one palette entry), `main.js` (the dialog), `env.js` (text in, fields or new text out; it touches neither Herdr nor the disk) and four Lucide icons. It has no layout, no `keys.json` and takes no props.
-- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `notify`, `closeOverlay`, `checking`.
+- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `closeOverlay`, `checking`.
 - **Programs**: `sh`, `git` (to find the repo's root; it works without) and `find`. No network.
 - **Reads and writes** outside its folder: it lists files named `*.env*`, reads the chosen example and its `.env`, and writes only that `.env`.
 - **Tests**: `node --test tests/*.test.mjs` (Node 24), with a fake Herdr and an in-memory disk.
@@ -57,7 +58,7 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 
 - `herdr-app check mods/env-editor` and `node --test tests/*.test.mjs` pass.
 - In a folder with one `.env.example`, "Edit .env" opens the form with a field per variable, commented ones marked "optional" and absent ones "missing".
-- Changing one field and saving leaves `git diff --no-index` of the old and new file with that one line.
+- Changing one field and saving leaves `git diff --no-index` of the old and new file with that one line, and the dialog open.
 - Saving after another program changed the file writes nothing and offers Reload, which keeps the typed value.
 - A field named like a password starts masked, and the eye shows it.
 - A folder with two examples shows the list first.

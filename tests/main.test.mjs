@@ -40,7 +40,7 @@ const F = (globalThis.falso = {
       if ((F.disco.get(c) ?? null) !== esperado) throw new Error("stale");
       F.disco.set(c, t);
     },
-    notify: (n) => F.avisos.push(n), closeOverlay: () => { F.fechado = true; },
+    closeOverlay: () => { F.fechado = true; },
   },
 });
 const NOMES = { "gpui-kit": "kit", "gpui-base": "base", herdr: "herdr" };
@@ -53,7 +53,7 @@ registerHooks({
 const { default: Env } = await import("../mods/env-editor/main.js");
 
 async function abrir(disco, { aqui = "/r", maquina = null } = {}) {
-  Object.assign(F, { disco: new Map(Object.entries(disco)), avisos: [], fechado: false,
+  Object.assign(F, { disco: new Map(Object.entries(disco)), fechado: false,
     foco: { space: "s1", cwd: aqui }, espacos: [{ id: "s1", folder: "/r", machine: maquina }],
     achados: [aqui, "/r", ...Object.keys(disco)].join("\n") + "\n" });
   const pend = [], ligadas = [];
@@ -86,15 +86,49 @@ test("com um example só, abre direto e grava apenas o que mudou", async () => {
   t.digitar("A", "y");
   await t.clicar("salvar");
   assert.equal(F.disco.get("/r/.env"), "A=y\nSENHA=s\nEXTRA=e\n");
+});
+
+test("depois de salvar, continua aberto e salva de novo sobre o que gravou", async () => {
+  const t = await abrir(UM);
+  t.digitar("A", "se #nha");
+  await t.clicar("salvar");
+  assert.ok(!F.fechado);
+  assert.match(t.tela(), /1 variable saved/);
+  assert.equal(t.valor("A"), "'se #nha'");
+  t.digitar("SENHA", "z");
+  assert.match(t.tela(), /1 variable changed/);
+  await t.clicar("salvar");
+  assert.equal(F.disco.get("/r/.env"), "A='se #nha'\nSENHA=z\nEXTRA=e\n");
+  await t.tecla("escape");
   assert.ok(F.fechado);
 });
 
-test("cmd-s grava; o aviso não leva valores", async () => {
+test("o que se digita durante a gravação não se perde", async () => {
+  const t = await abrir(UM);
+  t.digitar("A", "y");
+  const salvando = t.clicar("salvar");
+  t.digitar("A", "yz");
+  await salvando;
+  assert.equal(F.disco.get("/r/.env"), "A=y\nSENHA=s\nEXTRA=e\n");
+  assert.equal(t.valor("A"), "yz");
+  assert.match(t.tela(), /1 variable changed/);
+});
+
+test("depois de criar o .env, passa a editar o arquivo criado", async () => {
+  const t = await abrir({ "/r/.env.example": "A=1\n" });
+  await t.clicar("salvar");
+  t.digitar("A", "2");
+  await t.clicar("salvar");
+  assert.equal(F.disco.get("/r/.env"), "A=2\n");
+  assert.doesNotMatch(t.tela(), /exist yet/);
+});
+
+test("cmd-s grava; a tela não mostra o segredo", async () => {
   const t = await abrir(UM);
   t.digitar("SENHA", "supersecreta");
   await t.tecla("cmd-s");
   assert.equal(F.disco.get("/r/.env"), "A=x\nSENHA=supersecreta\nEXTRA=e\n");
-  assert.ok(!JSON.stringify(F.avisos).includes("supersecreta"));
+  assert.ok(!t.tela().includes("supersecreta"));
 });
 
 test("com vários examples, a escolha decide qual .env é gravado", async () => {

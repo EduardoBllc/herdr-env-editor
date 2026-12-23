@@ -2,7 +2,7 @@
 // partir da pasta do terminal em foco. O que vira campo e o que é gravado está em env.js.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, closeOverlay, notify, checking } from "herdr";
+import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, closeOverlay, checking } from "herdr";
 import { montar, aplicar, pares, erroDe } from "./env.js";
 
 // A pasta real, a raiz do repo (ou a própria pasta) e os arquivos .env* até 3 níveis dela. Na home
@@ -28,6 +28,7 @@ export default class Env extends View {
     this.visiveis = new Set(); // segredos revelados
     this.foco = null;
     this.erro = null;
+    this.salvo = ""; // o recado da última gravação
     this.mudouNoDisco = false;
     this.confirmando = false; // Esc uma vez, com mudanças por salvar
     this.gravando = false;
@@ -75,7 +76,7 @@ export default class Env extends View {
     try {
       const [exemplo, env] = await Promise.all([par.exemplo, par.env].map((c) => readTextFile(c, { on: this.maquina })));
       if (exemplo == null) throw new Error(`${this.curto(par.exemplo)} is gone.`);
-      Object.assign(this, { par, exemplo, env, ...montar(exemplo, env), erro: null, mudouNoDisco: false, confirmando: false });
+      Object.assign(this, { par, exemplo, env, ...montar(exemplo, env), erro: null, salvo: "", mudouNoDisco: false, confirmando: false });
     } catch (e) {
       this.erro = String(e.message ?? e);
       return cx.notify();
@@ -132,10 +133,14 @@ export default class Env extends View {
       const { env: caminho } = this.par;
       try {
         // Com o texto lido como esperado, o Herdr recusa a gravação se o arquivo mudou.
-        await writeTextFile(caminho, aplicar(this.exemplo, this.env, mudancas), this.env);
+        const texto = aplicar(this.exemplo, this.env, mudancas);
+        await writeTextFile(caminho, texto, this.env);
         const n = Object.keys(mudancas).length;
-        notify({ title: `${this.curto(caminho)} ${this.env == null ? "created" : "saved"}`, body: `${n} ${n === 1 ? "variable" : "variables"} changed`, level: "success" });
-        closeOverlay(props()?.overlay);
+        Object.assign(this, { env: texto, ...montar(this.exemplo, texto), erro: null, mudouNoDisco: false, confirmando: false });
+        this.salvo = this.par.existe ? `${n} ${n === 1 ? "variable" : "variables"} saved` : "Created";
+        this.par.existe = true;
+        // O gravado pode diferir do digitado (aspas, espaços). O que mudou durante a gravação fica.
+        for (const c of this.editaveis()) if (this.texto(c) === mudancas[c.nome]) this.estados.get(c.nome).set_value(c.valor ?? "");
       } catch (e) {
         const agora = await readTextFile(caminho).catch(() => this.env);
         this.mudouNoDisco = agora !== this.env;
@@ -258,10 +263,11 @@ export default class Env extends View {
 
   rodape(t) {
     const n = Object.keys(this.mudancas()).length;
-    const pode = !this.gravando && (n > 0 || this.env == null);
+    const pendente = n > 0 || this.env == null;
+    const pode = !this.gravando && pendente;
     const [recado, cor] = this.confirmando ? ["You have unsaved changes. Do that again to discard them.", t.blocked]
       : this.erro ? [this.erro, t.blocked]
-      : [n ? `${n} ${n === 1 ? "variable" : "variables"} changed` : "", t.dim];
+      : n ? [`${n} ${n === 1 ? "variable" : "variables"} changed`, t.dim] : [this.salvo, t.done];
     const botao = (id, dito, principal, acao) => h_flex().id(id).h(32).px(14).flex_none().items_center().rounded(8).border_1().cursor_pointer()
       .border_color(principal ? t.solid : t.input).bg(principal ? t.solid : t.raised).text_color(principal ? t.solid_foreground : t.foreground)
       .text_size(12.5).font_medium().hover((s) => s.opacity(0.88)).on_click((_e, cx) => acao(cx)).child(dito);
@@ -271,7 +277,7 @@ export default class Env extends View {
         const digitado = this.mudancas();
         cx.spawn((cx) => this.abrir(this.par, cx, digitado));
       })))
-      .child(botao("cancelar", "Cancel", false, (cx) => this.sair(() => this.fechar(), cx)))
+      .child(botao("cancelar", pendente ? "Cancel" : "Close", false, (cx) => this.sair(() => this.fechar(), cx)))
       .when(!this.maquina, (el) => el.child(botao("salvar", this.env == null ? "Create" : "Save", true, (cx) => this.salvar(cx)).opacity(pode ? 1 : 0.5)));
   }
 }
