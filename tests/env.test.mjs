@@ -126,6 +126,7 @@ test("sem .env, grava o example com as mudanças", () => {
 
 test("valor que o .env leria pela metade ganha aspas", () => {
   assert.equal(aplicar("A=\n", "A=\n", { A: "se #nha" }), "A='se #nha'\n");
+  assert.equal(aplicar("A=\n", "A=\n", { A: "se#nha" }), "A='se#nha'\n"); // o Node corta em qualquer "#"
   assert.equal(aplicar("A=\n", "A=\n", { A: "BEGIN\nabc\nEND" }), `A="BEGIN\\nabc\\nEND"\n`);
   assert.equal(aplicar("A=\n", "A=\n", { A: `"já #tem"` }), `A="já #tem"\n`);
 });

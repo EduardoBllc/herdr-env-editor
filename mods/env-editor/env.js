@@ -102,7 +102,7 @@ function escrever(valor) {
   const linha = v.replace(/\r?\n/g, "\\n");
   if (/^["']/.test(v)) return linha;
   if (linha !== v) return `"${linha}"`;
-  if (!/\s#/.test(v)) return v;
+  if (!v.includes("#")) return v;
   return v.includes("'") ? `"${v.replace(/(["\\])/g, "\\$1")}"` : `'${v}'`;
 }
 
