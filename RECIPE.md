@@ -54,6 +54,7 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - In the home folder it doesn't look into subfolders, so macOS doesn't ask for access to Documents and the like.
 - Hidden folders, `node_modules`, `venv` and `dist` are skipped.
 - It needs `sh` and `find`, and was only tried on macOS.
+- Herdr restores its own layouts at every start: duplicate one (`layout.clone`) before adding the button to it.
 - Saving doesn't restart whatever uses the `.env`.
 
 ## Done when

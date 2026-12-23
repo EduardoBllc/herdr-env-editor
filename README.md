@@ -20,15 +20,30 @@ Then, with a terminal of your project focused, open the command palette and choo
 
 To update, `git pull` and copy it again. A link instead of a copy works only if the clone is inside your home folder: the command palette can't read mods outside it, so **Edit .env** wouldn't show.
 
-## A button in your layout
+## Optional: a button in the tab bar
 
-The mod can also be a **.env** button that opens the dialog. Add this block to a row of your layout (`~/.config/herdr-app/layouts/<name>.json`), such as a tab bar or a status bar:
+Installing the mod adds **Edit .env** to the command palette and nothing else. It can also be a **.env** button, but a mod can't add itself to a layout, so you (or your agent) place it once:
 
-```json
-{ "id": "env-button", "type": "block", "size": { "px": 78 }, "content": { "mod": "env-editor", "props": { "part": "button" } } }
-```
+1. If you use one of Herdr's own layouts, duplicate it first. Herdr restores its own at every start, so an edit there wouldn't last. This also switches to the copy:
 
-To put it beside a tab bar that takes a whole row, wrap that block in a `row` of the same height, give the tab bar `"size": { "weight": 1 }` and add the button after it. An update of the layout can overwrite the change.
+   ```sh
+   herdr-app do layout.clone '{"name":"main","as":"my-layout"}'
+   ```
+
+2. In `~/.config/herdr-app/layouts/my-layout.json`, find the block with `"id": "tabs"` and change its `size` to `{ "weight": 1 }`.
+3. Put this row where that block was, with the block inside it as shown:
+
+   ```json
+   { "id": "tabs-row", "type": "row", "size": { "px": 46 }, "resizable": false, "children": [
+     /* the "tabs" block goes here */
+     { "id": "env-slot", "type": "column", "size": { "px": 78 }, "resizable": false, "window_drag": true, "children": [
+       { "id": "env-top", "type": "row", "size": { "px": 11 }, "children": [] },
+       { "id": "env-button", "type": "block", "size": { "px": 35 }, "content": { "mod": "env-editor", "props": { "part": "button" } } }
+     ] }
+   ] }
+   ```
+
+The `env-button` block works in any other row too, such as a status bar.
 
 ## Good to know
 
