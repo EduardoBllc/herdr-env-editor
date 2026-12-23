@@ -29,6 +29,11 @@ test("os campos são as variáveis do example, na ordem, com as comentadas como 
   ]);
 });
 
+test("comentada no example é opcional com ou sem valor", () => {
+  const { campos } = montar("# A=1\n# B=\n#C=\nD=\n", "");
+  assert.deepEqual(campos.map((c) => [c.nome, c.opcional]), [["A", true], ["B", true], ["C", true], ["D", false]]);
+});
+
 test("a ajuda vem do comentário colado na variável e do comentário no fim da linha", () => {
   const m = montar(EXEMPLO, "");
   assert.equal(campo(m, "POSTGRES_USUARIO").ajuda, "Postgres");
