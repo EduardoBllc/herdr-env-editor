@@ -1,0 +1,14 @@
+{
+  "place": "none",
+  "title": "Edit .env",
+  "overlay": { "kind": "dialog", "width": 720, "height": 0.85, "modal": true },
+  "palette": [
+    {
+      "title": "Edit .env",
+      "command": "mod.open",
+      "args": { "name": "env-editor" },
+      "group": "Files",
+      "words": "dotenv environment variables config example form"
+    }
+  ]
+}

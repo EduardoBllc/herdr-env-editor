@@ -1,0 +1,62 @@
+# Env Editor
+
+A dialog that edits a project's `.env` as a form. Each variable in `.env.example` is a field, with the example's comment as its help, so you see what a project needs, what you already have and what is missing. Saving changes only the lines you edited.
+
+![Env Editor](preview.png)
+
+## What you see
+
+- **The dialog**: 720px wide, 85% of the window's height, centered, on `popover`.
+- **Header**: the file's path from the repo's root (`.env`, `backend/.env`) in 15px semibold, under it 11.5px `dim` text saying which example the fields come from, that the file doesn't exist yet, or that it's on another machine and read only. A close button at the right; a back button at the left when there is more than one file.
+- **File list**, only when more than one example is found: 34px rows with each `.env`'s path, the ones in the terminal's own folder first. "doesn't exist yet" in 11px `dim` at the end of a row that only has an example. The chosen row is `selected`.
+- **A field**, one under the other, 14px apart: the variable's name in 12.5px medium, in the terminal's font; the input (32px high, 7px corners, `background`, `input` border, `accent` while focused); the help in 11.5px `dim`, wrapping.
+- **Marks after a name**, 11px: "optional" in `dim` (commented out in the example), "missing" in `blocked` (required, not in the `.env`), "changed" in `accent`.
+- **Beside an input**: "Use example" when the field is empty and the example has a value, which also shows as the placeholder; an eye button on secrets, which start masked.
+- **"Not in .env.example"**: a heading after the example's fields, then the variables only the `.env` has.
+- **Footer**: at the left how many variables changed, or the error; at the right Cancel and Save (Create when the file doesn't exist), half transparent while there is nothing to save. Reload joins them when the file changed on disk.
+
+## How it behaves
+
+- It shows no agents, so no agent status either.
+- **Opening**: "Edit .env" in the command palette. It searches from the focused terminal's folder: the whole git repo, or that folder outside one, 3 levels deep. With one example it goes straight to the form.
+- **Files**: `X.example` and `X.exemplo` stand for `X`, where `X` ends in `.env` or `.env.<name>`: `.env`, `.env.e2e`, `common.env`.
+- **Values are the raw text after `=`**, quotes included, without the comment at the end of the line.
+- **Saving** rewrites only the changed lines and keeps order, comments, blank lines, `export` and CRLF. For a variable set more than once, the last one counts and changes.
+- **A variable the `.env` doesn't have** goes after the one before it in the example. If the `.env` has it commented out, the same value uncomments that line and another value goes in below it.
+- **Emptying** a required variable leaves `NAME=`. Emptying an optional one comments the line out, since an empty value would still count as set.
+- **Quotes are added** only to a value that would be cut (it has ` #`) or that was pasted with line breaks, which become `\n`. A value whose quotes don't close isn't saved.
+- **No `.env` yet**: the fields start with the example's values, and Create writes the example with your changes.
+- **The file changed on disk** since it was read: nothing is written. Reload reads it again and keeps what you typed.
+- **Secrets** are found by name (password, secret, token, key and their Portuguese words, but not public keys, TTLs, paths or URLs) or by a password inside a URL. The toast after saving says how many variables changed, never a value.
+- **Keys**: Tab and Shift-Tab, or Enter, move between fields; Cmd-S or Ctrl-S saves; Esc closes. With unsaved changes, Esc, Cancel, close and back ask to be repeated. In the file list, Up, Down and Enter.
+- **On another machine** (a space over ssh) it reads the files there and doesn't offer to save.
+
+## Built from
+
+- **Mod** `mods/env-editor/`: `mod.json` (`place: "none"`, a dialog overlay with `modal: true`, one palette entry), `main.js` (the dialog), `env.js` (text in, fields or new text out; it touches neither Herdr nor the disk) and four Lucide icons. It has no layout, no `keys.json` and takes no props.
+- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `notify`, `closeOverlay`, `checking`.
+- **Programs**: `sh`, `git` (to find the repo's root; it works without) and `find`. No network.
+- **Reads and writes** outside its folder: it lists files named `*.env*`, reads the chosen example and its `.env`, and writes only that `.env`.
+- **Tests**: `node --test tests/*.test.mjs` (Node 24), with a fake Herdr and an in-memory disk.
+
+## Watch out
+
+- A text field keeps Tab for itself, and Herdr closes a dialog on Esc before `on_key_down` sees it. Bind both with `cx.bind_keys` under a `key_context` of the mod's own and that context `> Input`, and handle them with `on_action`.
+- The dialog takes the keyboard as it opens: focus the first field again 600ms later.
+- `writeTextFile(path, text, expected)` is the guard against overwriting: pass the text that was read, never a fresh read.
+- Comments can hold prose that starts like a variable (`# MODE=production, without the file it won't start`). A commented line with unquoted spaces and punctuation after a word is treated as prose.
+- A value that spans several lines shows as a note and can only be edited in the file.
+- `writeTextFile` only writes on this computer.
+- In the home folder it doesn't look into subfolders, so macOS doesn't ask for access to Documents and the like.
+- Hidden folders, `node_modules`, `venv` and `dist` are skipped.
+- It needs `sh` and `find`, and was only tried on macOS.
+- Saving doesn't restart whatever uses the `.env`.
+
+## Done when
+
+- `herdr-app check mods/env-editor` and `node --test tests/*.test.mjs` pass.
+- In a folder with one `.env.example`, "Edit .env" opens the form with a field per variable, commented ones marked "optional" and absent ones "missing".
+- Changing one field and saving leaves `git diff --no-index` of the old and new file with that one line.
+- Saving after another program changed the file writes nothing and offers Reload, which keeps the typed value.
+- A field named like a password starts masked, and the eye shows it.
+- A folder with two examples shows the list first.
