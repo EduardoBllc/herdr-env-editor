@@ -22,7 +22,7 @@ To update, `git pull` and copy it again. A link instead of a copy works only if 
 
 ## Optional: a button in the tab bar
 
-Installing the mod adds **Edit .env** to the command palette and nothing else. It can also be a **.env** button, but a mod can't add itself to a layout, so you (or your agent) place it once:
+Installing the mod adds **Edit .env** to the command palette and nothing else. It can also be a **.env** button, but the mod doesn't change your layout, so you (or your agent) place it once:
 
 1. If you use one of Herdr's own layouts, duplicate it first. Herdr restores its own at every start, so an edit there wouldn't last. This also switches to the copy:
 
