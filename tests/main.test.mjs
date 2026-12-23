@@ -33,13 +33,8 @@ const F = (globalThis.falso = {
   base: { v_flex: el, h_flex: el, Input: { new: el }, InputState: { new: (o) => new Campo(o) }, ScrollHandle: { new: () => ({ scroll_to_item() {} }) } },
   herdr: {
     theme: () => ({}), settings: () => ({}), checking: () => false, props: () => F.props,
-    window: () => F.janela, appHome: () => "/h", shared: (k) => F.shared[k] ?? null, setShared: (k, v) => { F.shared[k] = v; },
-    run: (nome, args) => {
-      F.comandos.push([nome, args]);
-      if (nome !== "layout.clone") return;
-      F.disco.set(`/h/layouts/${args.name}-copy.json`, F.disco.get(`/h/layouts/${args.name}.json`));
-      F.shared.layout = `${args.name}-copy`;
-    },
+    shared: (k) => F.shared[k] ?? null, setShared: (k, v) => { F.shared[k] = v; },
+    run: (nome, args) => F.comandos.push([nome, args]),
     focused: () => F.foco, spaces: () => F.espacos,
     exec: async (_c, args, o) => { F.exec = { args, on: o?.on ?? null }; return { code: 0, stdout: F.achados, stderr: "" }; },
     readTextFile: async (c) => F.disco.get(c) ?? null,
@@ -59,8 +54,8 @@ registerHooks({
 });
 const { default: Env } = await import("../mods/env-editor/main.js");
 
-async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o1" }, shared = {}, janela = { buttons: false } } = {}) {
-  Object.assign(F, { props, shared, janela, comandos: [], exec: null, disco: new Map(Object.entries(disco)), fechado: false,
+async function abrir(disco, { aqui = "/r", maquina = null, props = { overlay: "o1" }, shared = {} } = {}) {
+  Object.assign(F, { props, shared, comandos: [], exec: null, disco: new Map(Object.entries(disco)), fechado: false,
     foco: { space: "s1", cwd: aqui }, espacos: [{ id: "s1", folder: "/r", machine: maquina }],
     achados: [aqui, "/r", ...Object.keys(disco)].join("\n") + "\n" });
   const pend = [], ligadas = [];
@@ -257,42 +252,6 @@ test("abrir as configurações não perde o que foi digitado", async () => {
   assert.equal(t.valor("A"), "y");
   await t.clicar("salvar");
   assert.equal(F.disco.get("/r/.env"), "A=y\nSENHA=s\nEXTRA=e\n");
-});
-
-const LAYOUT = JSON.stringify({ id: "root", type: "column", children: [{ id: "tabs", type: "block", size: { px: 46 }, content: { mod: "sheet-tabs" } }] });
-const noLayout = (nome) => F.disco.get(`/h/layouts/${nome}.json`).includes('"part": "button"');
-
-test("num layout da pessoa, põe e tira o botão no próprio layout", async () => {
-  const t = await abrir({ ...UM, "/h/installed.json": `{"layout:main":{}}`, "/h/layouts/meu.json": LAYOUT }, { shared: { layout: "meu" } });
-  await t.clicar("ajustes");
-  await t.clicar("barra");
-  assert.ok(noLayout("meu"));
-  assert.deepEqual(F.comandos, []);
-  await t.clicar("barra");
-  assert.deepEqual(JSON.parse(F.disco.get("/h/layouts/meu.json")), JSON.parse(LAYOUT));
-});
-
-test("onde a barra desenha os botões da janela, o botão fica à esquerda das abas", async () => {
-  const t = await abrir({ ...UM, "/h/layouts/meu.json": LAYOUT }, { shared: { layout: "meu" }, janela: { buttons: true } });
-  await t.clicar("ajustes");
-  await t.clicar("barra");
-  const gravado = F.disco.get("/h/layouts/meu.json");
-  assert.ok(gravado.indexOf('"env-button"') < gravado.indexOf('"sheet-tabs"'));
-});
-
-test("num layout do Herdr, duplica antes e deixa o original como estava", async () => {
-  const t = await abrir({ ...UM, "/h/installed.json": `{"layout:main":{}}`, "/h/layouts/main.json": LAYOUT }, { shared: { layout: "main" } });
-  await t.clicar("ajustes");
-  assert.match(t.tela(), /duplicate/i);
-  await t.clicar("barra");
-  assert.equal(F.disco.get("/h/layouts/main.json"), LAYOUT);
-  assert.ok(noLayout("main-copy"));
-});
-
-test("num layout sem barra de abas, não oferece o botão", async () => {
-  const t = await abrir({ ...UM, "/h/layouts/w.json": `{"id":"root","type":"row","children":[]}` }, { shared: { layout: "w" } });
-  await t.clicar("ajustes");
-  assert.ok(!t.tem("barra"));
 });
 
 test("sem example nem .env, diz onde procurou", async () => {

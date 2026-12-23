@@ -14,7 +14,7 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - **Beside an input**: "Use example" when the field is empty and the example has a value, which also shows as the placeholder; an eye button on secrets, which start masked.
 - **"Not in .env.example"**: a heading after the example's fields, then the variables only the `.env` has.
 - **Footer**: at the left how many variables changed, the error, or in `done` how many were just saved; at the right Cancel (Close when there is nothing to save) and Save (Create when the file doesn't exist), half transparent while there is nothing to save. Reload joins them when the file changed on disk.
-- **Settings**, in place of the form, with a back button: a field with the other example file names and Save; under it, "Add button to the tab bar" or "Remove the button", with a line saying which layout changes.
+- **Settings**, in place of the form, with a back button: a field with the other example file names and Save.
 - **The button**, only where a layout puts it: a 14px sliders icon and ".env" in 12.5px `muted`, 28px high with 7px corners, `hover` under the pointer.
 
 ## How it behaves
@@ -26,7 +26,6 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - **`.env.local`** with no example of its own uses the one for `.env`: instead of `.env` when only `.env.local` exists, and as a second choice when both do.
 - **No example anywhere**: the choices are the `.env` files, and the fields are their own variables. Nothing is "missing"; commented-out variables are optional.
 - **The settings open over the form**, which keeps what was typed. Saving the names searches again.
-- **Adding the button** wraps the tab bar's block in a row of the same height and writes the layout file. The button is at the right of the tabs; when `window().buttons` is true it is at their left, since the tab bar draws the window's buttons in the right corner. On one of Herdr's own layouts it duplicates the layout first (`layout.clone`, which also switches to it). Removing it puts the block back.
 - **Values are the raw text after `=`**, quotes included, without the comment at the end of the line.
 - **Saving** rewrites only the changed lines and keeps order, comments, blank lines, `export` and CRLF. For a variable set more than once, the last one counts and changes.
 - **Saving keeps the dialog open.** The fields then show what was written, quotes included, except one you typed in meanwhile, and the next save builds on it.
@@ -41,11 +40,11 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 
 ## Built from
 
-- **Mod** `mods/env-editor/`: `mod.json` (`place: "none"`, a dialog overlay with `modal: true`, one palette entry), `main.js` (the dialog), `env.js` (text in, fields or new text out), `barra.js` (a layout in, the layout with or without the button out), `busca.js` (the search script) and six Lucide icons. Only `main.js` touches Herdr and the disk. It has no layout and no `keys.json`.
+- **Mod** `mods/env-editor/`: `mod.json` (`place: "none"`, a dialog overlay with `modal: true`, one palette entry), `main.js` (the dialog), `env.js` (text in, fields or new text out), `busca.js` (the search script) and six Lucide icons. Only `main.js` touches Herdr and the disk. It has no layout and no `keys.json`.
 - **Props**: `props.part` `"button"` draws the button, which runs `mod.open {name: "env-editor"}`; without it, the dialog. The button needs a block about 78px wide.
-- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `run`, `closeOverlay`, `checking`, `shared`, `setShared`, `appHome`, `window`.
+- **herdr**: `focused`, `spaces`, `theme`, `settings`, `props`, `exec`, `readTextFile`, `writeTextFile`, `run`, `closeOverlay`, `checking`, `shared`, `setShared`.
 - **Programs**: `sh`, `git` (to find the repo's root and its examples; it works without) and `find`. No network.
-- **Reads and writes** outside its folder: it lists files named `*.env*` and the names from the settings, reads the chosen example and its `.env`, and writes that `.env`. The settings also read `installed.json` and the shown layout, and the button writes that layout. The names are kept in the shared value `env-editor.names`.
+- **Reads and writes** outside its folder: it lists files named `*.env*` and the names from the settings, reads the chosen example and its `.env`, and writes that `.env`. The names are kept in the shared value `env-editor.names`.
 - **Tests**: `node --test tests/*.test.mjs` (Node 24), with a fake Herdr and an in-memory disk; the search runs for real in a temporary git repo.
 
 ## Watch out
@@ -61,8 +60,8 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - Outside git, hidden folders, `node_modules`, `venv` and `dist` are skipped.
 - `git ls-files` finds the examples but not the `.env` files, which git ignores: those come from the folders of the examples it found.
 - It needs `sh` and `find`, so it isn't expected to work on Windows. It was tried on macOS and Linux.
-- Herdr restores its own layouts at every start. `installed.json` lists them as `layout:<name>`.
-- `layout.clone` returns before the duplicate is on screen: wait for `shared("layout")` to change.
+- Herdr restores its own layouts at every start: duplicate one (`layout.clone`) before adding the button to it.
+- On Linux and Windows the tab bar may draw the window's own buttons at its right end (`window().buttons`): a block after it lands beyond them.
 - Saving doesn't restart whatever uses the `.env`.
 
 ## Done when
@@ -74,4 +73,3 @@ A dialog that edits a project's `.env` as a form. Each variable in `.env.example
 - A field named like a password starts masked, and the eye shows it.
 - A folder with two examples shows the list first.
 - A folder with only a `.env` opens it, and saving changes only the edited line.
-- "Add button to the tab bar" shows the button beside the tabs, and "Remove the button" gives the layout file its earlier content back.

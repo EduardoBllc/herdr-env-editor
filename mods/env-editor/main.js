@@ -1,13 +1,12 @@
 // Formulário do .env: um campo por variável do .env.example. Abre como diálogo (mod.open env-editor), a
 // partir da pasta do terminal em foco. Com props.part "button", é o botão que um layout encaixa numa
 // barra para abrir o diálogo. O que vira campo e o que é gravado está em env.js,
-// a busca dos arquivos em busca.js e o encaixe do botão no layout em barra.js.
+// e a busca dos arquivos em busca.js.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, run, closeOverlay, checking, shared, setShared, appHome, window as janela } from "herdr";
+import { theme, settings, focused, spaces, props, exec, readTextFile, writeTextFile, run, closeOverlay, checking, shared, setShared } from "herdr";
 import { montar, aplicar, pares, erroDe } from "./env.js";
 import { PROCURAR } from "./busca.js";
-import { comBotao, semBotao, temBotao } from "./barra.js";
 
 const NOMES = "env-editor.names"; // os nomes extras de example, guardados pelo Herdr
 
@@ -29,7 +28,6 @@ export default class Env extends View {
     this.confirmando = false; // Esc uma vez, com mudanças por salvar
     this.gravando = false;
     this.nomes = null; // o campo dos nomes extras; com ele, a tela é a das configurações
-    this.layout = null; // o layout à mostra, lido do disco
     this.erroAjustes = null;
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
@@ -182,13 +180,12 @@ export default class Env extends View {
     this.nomes.on("submit", (_e, cx) => this.salvarNomes(cx));
     this.nomes.on("change", (_e, cx) => { this.erroAjustes = null; cx.notify(); });
     this.nomes.focus();
-    cx.spawn(async (cx) => { await this.lerLayout().catch((e) => { this.erroAjustes = String(e.message ?? e); }); cx.notify(); });
     cx.notify();
   }
 
   fecharAjustes(cx) {
     this.nomes.release();
-    Object.assign(this, { nomes: null, layout: null, erroAjustes: null });
+    Object.assign(this, { nomes: null, erroAjustes: null });
     (this.estados.values().next().value ?? this.handle).focus();
     cx.notify();
   }
@@ -204,48 +201,6 @@ export default class Env extends View {
     this.fecharAjustes(cx);
     if (!this.par) Object.assign(this, { lista: null, cursor: 0, erro: null });
     cx.spawn((cx) => this.procurar(cx));
-  }
-
-  async lerLayout() {
-    const nome = shared("layout") ?? "main";
-    const caminho = `${appHome()}/layouts/${nome}.json`;
-    const [texto, instalados] = await Promise.all([caminho, `${appHome()}/installed.json`].map((c) => readTextFile(c)));
-    if (texto == null) throw new Error(`Couldn't read the layout ${nome}.`);
-    const arvore = JSON.parse(texto);
-    this.layout = { nome, caminho, texto, arvore, tem: temBotao(arvore), cabe: comBotao(arvore) != null,
-      doHerdr: `layout:${nome}` in JSON.parse(instalados ?? "{}") };
-  }
-
-  // O Herdr restaura os layouts dele ao iniciar: neles, o botão vai numa cópia.
-  async duplicarLayout(cx) {
-    const { nome } = this.layout;
-    run("layout.clone", { name: nome });
-    for (let i = 0; i < 40; i++) {
-      await this.lerLayout().catch(() => {});
-      if (this.layout.nome !== nome) return;
-      await new Promise((pronto) => cx.timer.after(150, pronto));
-    }
-    throw new Error(`Herdr didn't duplicate the layout ${nome}.`);
-  }
-
-  async mudarBarra(cx) {
-    if (this.gravando) return;
-    this.gravando = true;
-    this.erroAjustes = null;
-    cx.notify();
-    try {
-      await this.lerLayout();
-      const tirar = this.layout.tem;
-      if (!tirar && this.layout.doHerdr) await this.duplicarLayout(cx);
-      const { caminho, texto, arvore } = this.layout;
-      const nova = tirar ? semBotao(arvore) : comBotao(arvore, { aEsquerda: Boolean(janela()?.buttons) });
-      await writeTextFile(caminho, `${JSON.stringify(nova, null, 2)}\n`, texto);
-      await this.lerLayout();
-    } catch (e) {
-      this.erroAjustes = String(e.message ?? e);
-    }
-    this.gravando = false;
-    cx.notify();
   }
 
   // As teclas da lista de arquivos.
@@ -327,7 +282,6 @@ export default class Env extends View {
   }
 
   configuracoes(t) {
-    const l = this.layout;
     const titulo = (dito) => div().text_size(12.5).font_medium().child(dito);
     const ajuda = (dito) => div().w_full().text_size(11.5).text_color(t.dim).whitespace_normal().child(dito);
     return v_flex().id("configuracoes").flex_1().min_h(0).px(20).py(16).gap(24).overflow_y_scrollbar()
@@ -337,14 +291,6 @@ export default class Env extends View {
           .child(Input.new(this.nomes).flex_1().min_w(0).h(32).px(10).rounded(7).border_1().border_color(t.input).bg(t.background).text_size(12.5).text_color(t.foreground))
           .child(this.botao(t, "salvar-nomes", "Save", true, (cx) => this.salvarNomes(cx))))
         .child(ajuda("Separate them with commas. These always work: .env.example, .env.sample, .env.template, .env.dist, the same for .env.<name>, example.env, sample.env and template.env.")))
-      .when(Boolean(l), (el) => el.child(v_flex().gap(6).flex_none().items_start()
-        .child(titulo("Button in the tab bar"))
-        .when(l.tem || l.cabe, (el) => el.child(this.botao(t, "barra", l.tem ? "Remove the button" : "Add button to the tab bar", false, (cx) => cx.spawn((cx) => this.mudarBarra(cx)))
-          .opacity(this.gravando ? 0.5 : 1)))
-        .child(ajuda(l.tem ? `The layout ${l.nome} has the button.`
-          : !l.cabe ? `The layout ${l.nome} has no tab bar this mod knows. The README shows how to place the button yourself.`
-          : l.doHerdr ? `${l.nome} is one of Herdr's own layouts, which it restores at every start. This makes a duplicate, switches to it and adds the button there.`
-          : `Changes the layout ${l.nome}.`))))
       .when(Boolean(this.erroAjustes), (el) => el.child(div().w_full().text_size(12).text_color(t.blocked).whitespace_normal().child(this.erroAjustes)));
   }
 

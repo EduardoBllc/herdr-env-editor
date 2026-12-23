@@ -37,19 +37,23 @@ Yours has another name, such as `env.example` or `.env.tpl`? Add it in the setti
 
 A variable that is commented out in the example counts as optional.
 
-## A button in the tab bar
+## Optional: a button in your layout
 
-In the settings, **Add button to the tab bar** puts a **.env** button beside your tabs, and the same place removes it. It goes at the right end, or before the first tab on Linux and Windows when Herdr draws the window's own buttons there. Herdr restores its own layouts at every start, so if you use one of them the mod first makes a duplicate and switches to it.
-
-If your layout has no tab bar the mod knows, place this block yourself in any row of `~/.config/herdr-app/layouts/<name>.json`, such as a status bar:
+The mod can also be a **.env** button that opens the dialog. Installing doesn't change your layout: to have the button, add this block to a row of `~/.config/herdr-app/layouts/<name>.json`, such as a status bar:
 
 ```json
 { "id": "env-button", "type": "block", "size": { "px": 78 }, "content": { "mod": "env-editor", "props": { "part": "button" } } }
 ```
 
+Herdr restores its own layouts at every start, so if you use one of them, duplicate it first and edit the copy:
+
+```sh
+herdr-app do layout.clone '{"name":"main","as":"my-layout"}'
+```
+
 ## Good to know
 
-- It runs `sh`, `git` and `find` to locate the files, reads the example and the `.env` you open, and writes only that `.env`. The button is the one exception: adding or removing it writes your layout file. It doesn't use the network.
+- It runs `sh`, `git` and `find` to locate the files, reads the example and the `.env` you open, and writes only that `.env`. It doesn't use the network.
 - Files on another machine (a space over ssh) are read only.
 - Values that span several lines have to be edited in the file.
 - Tried on macOS and Linux. It isn't expected to work on Windows, which has no `sh` or `find`.
