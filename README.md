@@ -2,6 +2,8 @@
 
 Edit a project's `.env` as a form, inside the [Herdr](https://herdr.dev) desktop app. Each variable in `.env.example` is a field, with the example's comment as its help.
 
+Available in the [Herdr gallery](https://herdr.dev/mods/EduardoBllc/herdr-env-editor/).
+
 ![Env Editor](preview.png)
 
 - **See what's missing.** Variables the `.env` doesn't have are marked, and one click fills in the example's value. Commented-out ones show as optional.
